@@ -52,8 +52,11 @@ jobs:
           echo "=== 4. Verifying lib/main.dart contents ==="
           head -n 25 lib/main.dart
 
-          echo "=== 5. Applying Android SDK 35 & permission patches ==="
+          echo "=== 5. Applying Android SDK 36 & permission patches ==="
           node patch_android.js
+          echo "=== Installed Android SDK platforms ==="
+          ls -la "$ANDROID_HOME/platforms" || true
+          ls -la "$ANDROID_HOME/build-tools" || true
 
       - name: Install Dependencies
         working-directory: ./client
@@ -74,7 +77,13 @@ jobs:
             else
               echo "=== Debug build failed too! Printing tail of debug build log: ==="
               tail -n 150 build_debug.log
-              grep -i -E "error:|failure|fatal" build_release.log | tail -n 10 | while read -r line; do echo "::error::$line"; done || true
+              echo "=== Emitting structured error annotations ==="
+              REL_WW=$(grep -A 15 "What went wrong:" build_release.log 2>/dev/null | tr '\r\n' '  ' | sed 's/\[        \]/ /g' | tr -s ' ' | cut -c1-1200 || true)
+              if [ -n "$REL_WW" ]; then echo "::error title=Release Failure::$REL_WW"; fi
+              grep -i "Error:" build_release.log 2>/dev/null | grep "lib/" | head -n 4 | while IFS= read -r line; do echo "::error title=Release Dart Error::$line"; done || true
+              DBG_WW=$(grep -A 15 "What went wrong:" build_debug.log 2>/dev/null | tr '\r\n' '  ' | sed 's/\[        \]/ /g' | tr -s ' ' | cut -c1-1200 || true)
+              if [ -n "$DBG_WW" ]; then echo "::error title=Debug Failure::$DBG_WW"; fi
+              grep -i "Error:" build_debug.log 2>/dev/null | grep "lib/" | head -n 4 | while IFS= read -r line; do echo "::error title=Debug Dart Error::$line"; done || true
               exit 1
             fi
           fi
