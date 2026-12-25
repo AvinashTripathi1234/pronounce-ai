@@ -1,27 +1,23 @@
 name: pronounce_ai_client
-description: "Real-time AI pronunciation and accent coach powered by LiveKit SFU, audio_session, and phoneme alignment."
+description: "Standalone on-device AI pronunciation and accent coach with real speech recognition, phoneme scoring, articulatory guides, and native TTS."
 publish_to: "none"
-version: 1.0.0+1
+version: 1.0.1+2
 
 environment:
-  sdk: ">=3.3.0 <4.0.0"
+  sdk: ">=3.5.0 <4.0.0"
 
 dependencies:
   flutter:
     sdk: flutter
-  # LiveKit WebRTC client
-  livekit_client: ^2.4.0
-  # Audio session & focus management
-  audio_session: ^0.1.25
-  # Native Text-to-Speech Reference Audio
+  # On-device Android/iOS speech recognition (zero server required)
+  speech_to_text: ^7.5.0
+  # Native Text-to-Speech reference audio
   flutter_tts: ^4.2.2
-  # System permissions
+  # Runtime microphone permission handling
   permission_handler: ^11.3.1
-  # HTTP API client
-  http: ^1.2.1
   # State management
   provider: ^6.1.2
-  # Beautiful typography
+  # Typography
   google_fonts: ^6.2.1
   # Vector icons
   cupertino_icons: ^1.0.8

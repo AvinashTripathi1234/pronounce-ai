@@ -91,22 +91,46 @@ if (fs.existsSync(manifestPath)) {
 
   const permissions = `
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.BLUETOOTH" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <uses-feature android:name="android.hardware.camera" android:required="false" />
-    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 `;
 
   if (!xml.includes('android.permission.RECORD_AUDIO')) {
     xml = xml.replace('<application', permissions + '\n    <application');
-    fs.writeFileSync(manifestPath, xml, 'utf8');
-    console.log('Successfully injected audio & WebRTC permissions into AndroidManifest.xml.');
+    console.log('Successfully injected microphone & Bluetooth permissions into AndroidManifest.xml.');
   } else {
     console.log('Permissions already present in AndroidManifest.xml.');
   }
+
+  // Required on Android 11+ (API 30+) so speech_to_text and flutter_tts can discover system services
+  const queriesBlock = `
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+`;
+
+  if (!xml.includes('android.speech.RecognitionService')) {
+    if (xml.includes('<queries>')) {
+      xml = xml.replace(
+        '<queries>',
+        `<queries>\n        <intent>\n            <action android:name="android.speech.RecognitionService" />\n        </intent>\n        <intent>\n            <action android:name="android.intent.action.TTS_SERVICE" />\n        </intent>`
+      );
+    } else {
+      xml = xml.replace('<application', queriesBlock + '\n    <application');
+    }
+    console.log('Successfully injected Speech & TTS <queries> into AndroidManifest.xml.');
+  } else {
+    console.log('Speech & TTS <queries> already present in AndroidManifest.xml.');
+  }
+
+  fs.writeFileSync(manifestPath, xml, 'utf8');
 } else {
   console.warn(`No AndroidManifest.xml found at ${manifestPath}`);
 }

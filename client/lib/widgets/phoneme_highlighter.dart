@@ -100,8 +100,10 @@ class PhonemeHighlighterWidget extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   // Tappable Phoneme Chips
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 4.0,
+                    runSpacing: 4.0,
                     children: wordScore.phonemes.map((p) {
                       final color = _getStatusColor(p.status);
                       return GestureDetector(
@@ -109,7 +111,6 @@ class PhonemeHighlighterWidget extends StatelessWidget {
                           ArticulatorySheet.show(context, p, wordScore.word);
                         },
                         child: Container(
-                          margin: const EdgeInsets.symmetric(horizontal: 2.0),
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                           decoration: BoxDecoration(
                             color: color.withOpacity(0.22),

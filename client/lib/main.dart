@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import 'core/livekit_service.dart';
+import 'core/on_device_speech_service.dart';
 import 'core/tts_service.dart';
 import 'screens/practice_screen.dart';
 
@@ -11,7 +11,7 @@ void main() {
   runApp(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => LiveKitService()),
+        ChangeNotifierProvider(create: (_) => OnDeviceSpeechService()),
         ChangeNotifierProvider(create: (_) => TtsService()),
       ],
       child: const PronounceAiApp(),
