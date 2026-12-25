@@ -51,6 +51,11 @@ class OnDeviceSpeechService extends ChangeNotifier {
   double get bestScore => _bestScore;
 
   List<String> _availableLocaleIds = [];
+  String? _lastAttemptedLocaleId;
+  bool _retriedWithDefaultLocale = false;
+  bool _forceDefaultLocale = false;
+  bool _isRetrying = false;
+  String _activeAccent = '🇺🇸 General American';
 
   Future<bool> _ensureInitialized() async {
     final perm = await Permission.microphone.request();
@@ -96,6 +101,13 @@ class OnDeviceSpeechService extends ChangeNotifier {
   }
 
   String? _resolveLocaleId(String accentLabel) {
+    // If a previous explicit locale failed on this device, stay on system default.
+    if (_forceDefaultLocale) return null;
+
+    // If Android returned no locale list, let the OS choose its own active default locale
+    // instead of forcing en_US (which causes error_language_unavailable on many phones).
+    if (_availableLocaleIds.isEmpty) return null;
+
     String preferred = 'en_US';
     if (accentLabel.contains('British') || accentLabel.contains('GB')) {
       preferred = 'en_GB';
@@ -105,13 +117,12 @@ class OnDeviceSpeechService extends ChangeNotifier {
       preferred = 'en_CA';
     }
 
-    if (_availableLocaleIds.isEmpty) return preferred;
     if (_availableLocaleIds.contains(preferred)) return preferred;
 
     final dashed = preferred.replaceAll('_', '-');
     if (_availableLocaleIds.contains(dashed)) return dashed;
 
-    // Fallback to any English locale installed on the phone
+    // Fallback to any English locale installed on the phone (e.g. en_IN)
     for (final id in _availableLocaleIds) {
       if (id.toLowerCase().startsWith('en')) return id;
     }
@@ -125,20 +136,27 @@ class OnDeviceSpeechService extends ChangeNotifier {
     final ready = await _ensureInitialized();
     if (!ready) return false;
 
+    _activeTargetSentence = targetSentence;
+    _activeAccent = accent;
+    _liveTranscript = '';
+    _lastConfidence = -1.0;
+    _soundLevel = 0.0;
+    _errorMessage = null;
+    _firstSpeechTime = null;
+    _sessionStartTime = DateTime.now();
+    _currentFeedback = PronunciationFeedback.empty();
+    _retriedWithDefaultLocale = false;
+    _status = SpeechSessionStatus.listening;
+    notifyListeners();
+
+    final localeId = _resolveLocaleId(accent);
+    return _beginListen(localeId);
+  }
+
+  Future<bool> _beginListen(String? localeId) async {
     try {
-      _activeTargetSentence = targetSentence;
-      _liveTranscript = '';
-      _lastConfidence = -1.0;
-      _soundLevel = 0.0;
-      _errorMessage = null;
-      _firstSpeechTime = null;
-      _sessionStartTime = DateTime.now();
-      _currentFeedback = PronunciationFeedback.empty();
-      _status = SpeechSessionStatus.listening;
-      notifyListeners();
-
-      final localeId = _resolveLocaleId(accent);
-
+      _lastAttemptedLocaleId = localeId;
+      _isRetrying = false;
       await _speech.listen(
         onResult: _handleResult,
         onSoundLevelChange: _handleSoundLevel,
@@ -149,11 +167,17 @@ class OnDeviceSpeechService extends ChangeNotifier {
           listenMode: ListenMode.dictation,
           partialResults: true,
           cancelOnError: false,
+          onDevice: false,
         ),
       );
       return true;
     } catch (e) {
       dev.log('Speech listen failed: $e', name: 'OnDeviceSpeechService');
+      if (localeId != null && !_retriedWithDefaultLocale) {
+        _retriedWithDefaultLocale = true;
+        _forceDefaultLocale = true;
+        return _beginListen(null);
+      }
       _setError('Could not start listening: $e');
       return false;
     }
@@ -258,6 +282,7 @@ class OnDeviceSpeechService extends ChangeNotifier {
     dev.log('Speech status: $statusStr', name: 'OnDeviceSpeechService');
     if (statusStr == 'notListening' || statusStr == 'done') {
       _soundLevel = 0.0;
+      if (_isRetrying) return;
       if (_status == SpeechSessionStatus.listening) {
         if (_liveTranscript.trim().isNotEmpty) {
           _finalizeEvaluation();
@@ -279,12 +304,38 @@ class OnDeviceSpeechService extends ChangeNotifier {
     }
 
     final code = error.errorMsg.toLowerCase();
-    if (code.contains('no_match') || code.contains('speech_timeout')) {
+    if ((code.contains('language_unavailable') || code.contains('language_not_supported')) &&
+        _lastAttemptedLocaleId != null &&
+        !_retriedWithDefaultLocale) {
+      // Automatically retry with device's default speech locale
+      _retriedWithDefaultLocale = true;
+      _forceDefaultLocale = true;
+      _isRetrying = true;
+      _errorMessage = null;
+      _status = SpeechSessionStatus.listening;
+      notifyListeners();
+      dev.log(
+        'Locale $_lastAttemptedLocaleId unavailable on $_activeAccent; retrying with device default.',
+        name: 'OnDeviceSpeechService',
+      );
+      Future.delayed(const Duration(milliseconds: 250), () {
+        if (_isRetrying && _status == SpeechSessionStatus.listening) {
+          _beginListen(null);
+        }
+      });
+      return;
+    }
+
+    if (code.contains('language_unavailable') || code.contains('language_not_supported')) {
+      _setError(
+        'Speech language pack not available on this phone. Open Settings → General Management → Voice input (or Google Speech Services) and enable English.',
+      );
+    } else if (code.contains('no_match') || code.contains('speech_timeout')) {
       _setError("Didn't catch that — tap the mic and speak a little closer.");
     } else if (code.contains('permission')) {
       _setError('Microphone permission denied. Enable it in Android Settings.');
     } else if (code.contains('network')) {
-      _setError('Offline recognition unavailable for this accent. Connect to internet or enable offline English in Android Settings.');
+      _setError('Speech service needs internet or an offline English pack in Android Settings.');
     } else {
       _setError('Speech recognizer issue: ${error.errorMsg}');
     }
