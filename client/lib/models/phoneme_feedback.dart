@@ -18,6 +18,12 @@ enum PhonemeStatus {
   }
 }
 
+enum WordVerdict {
+  clear,
+  needsWork,
+  skipped,
+}
+
 class PhonemeScore {
   final String phoneme;
   final double score;
@@ -48,21 +54,35 @@ class WordScore {
   final String word;
   final double score;
   final List<PhonemeScore> phonemes;
+  final WordVerdict verdict;
+  final String? heardWord;
+  final String? critique;
+  final String? focusPhoneme;
+  final String? syllableGuide;
 
   WordScore({
     required this.word,
     required this.score,
     required this.phonemes,
+    this.verdict = WordVerdict.clear,
+    this.heardWord,
+    this.critique,
+    this.focusPhoneme,
+    this.syllableGuide,
   });
 
   factory WordScore.fromJson(Map<String, dynamic> json) {
+    final score = (json['score'] as num?)?.toDouble() ?? 0.0;
     return WordScore(
       word: json['word'] as String? ?? '',
-      score: (json['score'] as num?)?.toDouble() ?? 0.0,
+      score: score,
       phonemes: (json['phonemes'] as List<dynamic>?)
               ?.map((e) => PhonemeScore.fromJson(e as Map<String, dynamic>))
               .toList() ??
           [],
+      verdict: score >= 80
+          ? WordVerdict.clear
+          : (score <= 0 ? WordVerdict.skipped : WordVerdict.needsWork),
     );
   }
 }
@@ -76,6 +96,12 @@ class PronunciationFeedback {
   final List<WordScore> words;
   final List<String> tips;
   final bool isFinal;
+  final String gradeLabel;
+  final String gradeSummary;
+  final String paceNote;
+  final int clearWordCount;
+  final int totalWordCount;
+  final List<String> extraWords;
 
   PronunciationFeedback({
     required this.overallScore,
@@ -86,7 +112,19 @@ class PronunciationFeedback {
     required this.words,
     required this.tips,
     this.isFinal = false,
+    this.gradeLabel = '',
+    this.gradeSummary = '',
+    this.paceNote = '',
+    this.clearWordCount = 0,
+    this.totalWordCount = 0,
+    this.extraWords = const [],
   });
+
+  List<WordScore> get wordsToFix =>
+      words.where((w) => w.verdict != WordVerdict.clear).toList();
+
+  List<WordScore> get clearWords =>
+      words.where((w) => w.verdict == WordVerdict.clear).toList();
 
   factory PronunciationFeedback.empty() {
     return PronunciationFeedback(
@@ -102,18 +140,30 @@ class PronunciationFeedback {
   }
 
   factory PronunciationFeedback.fromJson(Map<String, dynamic> json, {bool isFinal = false}) {
+    final words = (json['words'] as List<dynamic>?)
+            ?.map((e) => WordScore.fromJson(e as Map<String, dynamic>))
+            .toList() ??
+        [];
+    final clearCount = words.where((w) => w.verdict == WordVerdict.clear).length;
     return PronunciationFeedback(
       overallScore: (json['overall_score'] as num?)?.toDouble() ?? 0.0,
-      accuracy: (json['accuracy'] as num?)?.toDouble() ?? (json['accuracy_score'] as num?)?.toDouble() ?? 0.0,
-      fluency: (json['fluency'] as num?)?.toDouble() ?? (json['fluency_score'] as num?)?.toDouble() ?? 0.0,
-      prosody: (json['prosody'] as num?)?.toDouble() ?? (json['prosody_score'] as num?)?.toDouble() ?? 0.0,
-      completeness: (json['completeness'] as num?)?.toDouble() ?? (json['completeness_score'] as num?)?.toDouble() ?? 0.0,
-      words: (json['words'] as List<dynamic>?)
-              ?.map((e) => WordScore.fromJson(e as Map<String, dynamic>))
-              .toList() ??
-          [],
+      accuracy: (json['accuracy'] as num?)?.toDouble() ??
+          (json['accuracy_score'] as num?)?.toDouble() ??
+          0.0,
+      fluency: (json['fluency'] as num?)?.toDouble() ??
+          (json['fluency_score'] as num?)?.toDouble() ??
+          0.0,
+      prosody: (json['prosody'] as num?)?.toDouble() ??
+          (json['prosody_score'] as num?)?.toDouble() ??
+          0.0,
+      completeness: (json['completeness'] as num?)?.toDouble() ??
+          (json['completeness_score'] as num?)?.toDouble() ??
+          0.0,
+      words: words,
       tips: (json['tips'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [],
       isFinal: isFinal,
+      clearWordCount: clearCount,
+      totalWordCount: words.length,
     );
   }
 }

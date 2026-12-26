@@ -55,6 +55,7 @@ class OnDeviceSpeechService extends ChangeNotifier {
   bool _retriedWithDefaultLocale = false;
   bool _forceDefaultLocale = false;
   bool _isRetrying = false;
+  bool _sessionFinalized = false;
   String _activeAccent = '🇺🇸 General American';
 
   Future<bool> _ensureInitialized() async {
@@ -146,6 +147,7 @@ class OnDeviceSpeechService extends ChangeNotifier {
     _sessionStartTime = DateTime.now();
     _currentFeedback = PronunciationFeedback.empty();
     _retriedWithDefaultLocale = false;
+    _sessionFinalized = false;
     _status = SpeechSessionStatus.listening;
     notifyListeners();
 
@@ -220,25 +222,12 @@ class OnDeviceSpeechService extends ChangeNotifier {
       _lastConfidence = result.confidence;
     }
 
-    if (text.isNotEmpty) {
-      final elapsed = _firstSpeechTime != null
-          ? DateTime.now().difference(_firstSpeechTime!)
-          : (_sessionStartTime != null ? DateTime.now().difference(_sessionStartTime!) : null);
-
-      _currentFeedback = PhoneticScorer.evaluate(
-        targetSentence: _activeTargetSentence,
-        spokenTranscript: text,
-        confidence: _lastConfidence,
-        duration: elapsed,
-        isFinal: result.finalResult,
-      );
-    }
-
+    // Only grade AFTER the person finishes speaking (no premature live scores).
     if (result.finalResult) {
       _soundLevel = 0.0;
       if (text.isNotEmpty) {
         _finalizeEvaluation();
-      } else {
+      } else if (!_sessionFinalized) {
         _setError("Didn't catch any words. Tap the mic and speak clearly.");
       }
     } else {
@@ -247,6 +236,9 @@ class OnDeviceSpeechService extends ChangeNotifier {
   }
 
   void _finalizeEvaluation() {
+    if (_sessionFinalized || _liveTranscript.trim().isEmpty) return;
+    _sessionFinalized = true;
+
     final elapsed = _firstSpeechTime != null
         ? DateTime.now().difference(_firstSpeechTime!)
         : (_sessionStartTime != null ? DateTime.now().difference(_sessionStartTime!) : null);

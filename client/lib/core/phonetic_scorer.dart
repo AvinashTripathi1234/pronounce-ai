@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 import '../models/phoneme_feedback.dart';
 
-/// On-device pronunciation scorer that aligns recognized speech against a
-/// target sentence word-by-word and phoneme-by-phoneme. Works 100% locally
-/// without any backend server.
+/// On-device pronunciation coach that aligns recognized speech against a
+/// target sentence after the user finishes speaking, giving concrete
+/// word-by-word critique instead of vague percentage scores.
 class PhoneticScorer {
   static const Map<String, List<String>> _ipaDict = {
     // Exercise 1: Voiced & Voiceless 'TH'
@@ -45,7 +45,7 @@ class PhoneticScorer {
     'sunny': ['s', 'ʌ', 'n', 'i'],
     'seashore': ['s', 'iː', 'ʃ', 'ɔː', 'r'],
 
-    // Common extra words users may practice in custom sentences
+    // Common extra words for custom sentences
     'this': ['ð', 'ɪ', 's'],
     'that': ['ð', 'æ', 't'],
     'these': ['ð', 'iː', 'z'],
@@ -66,7 +66,6 @@ class PhoneticScorer {
     'today': ['t', 'ə', 'd', 'eɪ'],
     'very': ['v', 'ɛ', 'r', 'i'],
     'water': ['w', 'ɔː', 't', 'ər'],
-    'English': ['ɪ', 'ŋ', 'ɡ', 'l', 'ɪ', 'ʃ'],
     'english': ['ɪ', 'ŋ', 'ɡ', 'l', 'ɪ', 'ʃ'],
     'speak': ['s', 'p', 'iː', 'k'],
     'clear': ['k', 'l', 'ɪ', 'r'],
@@ -75,20 +74,81 @@ class PhoneticScorer {
     'day': ['d', 'eɪ'],
   };
 
-  static const Map<String, String> _phonemeTips = {
-    'θ': 'Place your tongue tip gently between your front teeth and blow air softly with no throat vibration (like in "think" and "through").',
-    'ð': 'Put your tongue lightly between your teeth like /θ/, but vibrate your vocal cords (like in "the" and "weather").',
-    'ɜːr': 'Keep your tongue curled slightly back without touching the roof of your mouth for a warm /ɜːr/ sound (like "perfect").',
-    'æ': 'Drop your jaw wider and keep your tongue low and forward for /æ/ (like "cat" vs. the narrower /ɛ/ in "bed").',
-    'ɛ': 'Keep your mouth moderately open and relaxed for short /ɛ/ (like "bed" and "better").',
-    'ʃ': 'Round your lips slightly and pull your tongue back behind the ridge for a soft /ʃ/ ("shh", like "she" and "shells").',
-    's': 'Keep your tongue tip just behind your upper teeth with unrounded lips for a crisp /s/ hiss (like "sells" and "sea").',
-    'z': 'Use the same tongue placement as /s/, but add throat vibration for voiced /z/.',
-    'r': 'Pull the tongue back slightly without tapping the roof of your mouth for an English /r/.',
-    'dʒ': 'Briefly stop the air behind the upper ridge then release into a voiced /ʒ/ sound (like "jumps").',
+  /// Plain-English stress & pronunciation guides (CAPS = stressed syllable).
+  static const Map<String, String> _syllableGuides = {
+    'the': 'thuh',
+    'weather': 'WEH-ther',
+    'is': 'iz',
+    'better': 'BET-er',
+    'through': 'THROO',
+    'storm': 'STORM',
+    'practice': 'PRAK-tis',
+    'makes': 'MAYKS',
+    'perfect': 'PUR-fikt',
+    'pronunciation': 'pruh-NUN-see-AY-shun',
+    'quick': 'KWIK',
+    'brown': 'BROWN',
+    'fox': 'FOKS',
+    'jumps': 'JUMPS',
+    'over': 'OH-ver',
+    'lazy': 'LAY-zee',
+    'dog': 'DAWG',
+    'cat': 'KAT',
+    'sat': 'SAT',
+    'on': 'ON',
+    'red': 'RED',
+    'bed': 'BED',
+    'she': 'SHEE',
+    'sells': 'SELZ',
+    'sea': 'SEE',
+    'shells': 'SHELZ',
+    'by': 'BYE',
+    'sunny': 'SUN-ee',
+    'seashore': 'SEE-shor',
+    'think': 'THINGK',
+    'thought': 'THAWT',
+    'three': 'THREE',
+    'this': 'THIS',
+    'that': 'THAT',
+    'mother': 'MUTH-er',
+    'father': 'FAH-ther',
+    'brother': 'BRUTH-er',
+    'world': 'WURLD',
+    'water': 'WAW-ter',
+    'english': 'ING-glish',
+    'morning': 'MOR-ning',
+    'today': 'tuh-DAY',
+    'very': 'VEH-ree',
+    'hello': 'heh-LOH',
+    'clearly': 'KLEER-lee',
   };
 
-  /// Returns an approximate IPA display string for any sentence (used for custom sentences).
+  static const Map<String, String> _phonemeTips = {
+    'θ': 'Rest your tongue tip lightly between your front teeth and blow air softly — no throat vibration.',
+    'ð': 'Put your tongue lightly between your teeth like "th", and buzz your vocal cords instead of saying /d/ or /z/.',
+    'ɜːr': 'Curl your tongue slightly back without touching the roof of your mouth for the "ur/er" sound.',
+    'æ': 'Drop your jaw wider and keep your tongue low and forward (open "a" as in "cat", not "e").',
+    'ɛ': 'Keep your mouth moderately open and relaxed (short "e" as in "bed").',
+    'ʃ': 'Round your lips slightly and pull your tongue back for a soft "shh" sound.',
+    's': 'Keep your lips flat and tongue tip just behind your upper teeth for a sharp, crisp "s".',
+    'z': 'Use the same position as "s", but vibrate your vocal cords so it buzzes.',
+    'r': 'Pull your tongue slightly back without tapping the roof of your mouth.',
+    'dʒ': 'Tap briefly behind the upper ridge and release smoothly into a voiced "j" sound.',
+    'v': 'Gently touch your upper teeth to your lower lip and buzz (don\'t round both lips like "w").',
+    'w': 'Round both lips forward smoothly without letting your teeth touch your lip.',
+    'uː': 'Round your lips tightly into a small circle and hold the "oo" sound clearly.',
+    'iː': 'Stretch your lips slightly into a smile and hold a clean long "ee" sound.',
+    'ɪ': 'Relax your jaw and keep the "i" short and quick (like "sit", not "seat").',
+    'ɔː': 'Open your mouth vertically with rounded lips for a full "aw/or" vowel.',
+    'eɪ': 'Glide smoothly from "eh" up to "ee" (like "make" and "say").',
+  };
+
+  /// Priority order so the "focus sound" shown to the user is the most helpful one.
+  static const List<String> _priorityPhonemes = [
+    'θ', 'ð', 'ɜːr', 'ʃ', 'dʒ', 'æ', 'ɛ', 'v', 'w', 'r', 's', 'z', 'uː', 'iː', 'ɪ', 'ɔː', 'eɪ',
+  ];
+
+  /// Returns an approximate IPA display string for any sentence.
   static String estimateIpa(String sentence) {
     final tokens = _tokenize(sentence);
     if (tokens.isEmpty) return '';
@@ -188,11 +248,12 @@ class PhoneticScorer {
     return result;
   }
 
-  /// Evaluates spoken transcript against the target sentence.
+  /// Evaluates spoken transcript against the target sentence and returns
+  /// clear word-by-word critique (no vague percentage grading).
   static PronunciationFeedback evaluate({
     required String targetSentence,
     required String spokenTranscript,
-    double confidence = -1.0, // 0.0..1.0 when provided by Android SpeechRecognizer, -1 if unavailable
+    double confidence = -1.0,
     Duration? duration,
     bool isFinal = true,
   }) {
@@ -208,90 +269,95 @@ class PhoneticScorer {
       return PronunciationFeedback.empty();
     }
 
-    // Align target words to spoken words using LCS-like dynamic programming
-    // so skipped or inserted words don't shift the whole sentence.
     final alignment = _alignWords(targetClean, spokenClean);
+    final usedSpokenIndices = alignment.usedSpokenIndices;
+    final extraWords = <String>[];
+    for (int j = 0; j < spokenClean.length; j++) {
+      if (!usedSpokenIndices.contains(j)) {
+        extraWords.add(spokenClean[j]);
+      }
+    }
 
-    // Optional Android recognizer confidence factor (scaled gently so it helps rather than punishes)
     final hasConfidence = confidence >= 0.0 && confidence <= 1.0;
     final confBoost = hasConfidence ? ((confidence - 0.75) * 20.0).clamp(-10.0, 6.0) : 0.0;
 
     final evaluatedWords = <WordScore>[];
     final allPhonemeScores = <double>[];
-    final problemPhonemes = <String>{};
-    final missedWords = <String>[];
-    final closeWords = <String>[];
-    int matchedCount = 0;
+    int clearCount = 0;
+    int needsWorkCount = 0;
+    int skippedCount = 0;
 
     for (int i = 0; i < targetDisplay.length; i++) {
       final origWord = targetDisplay[i].replaceAll(RegExp(r'[^a-zA-Z0-9\x27]'), '');
       final tClean = targetClean[i];
-      final sClean = alignment[i];
+      final sClean = alignment.matchedWords[i];
       final targetPhonemes = phonemesForWord(origWord);
+      final guide = _syllableGuides[tClean];
 
       final phonemeResults = <PhonemeScore>[];
       double wordScore;
+      WordVerdict verdict;
+      String? critique;
+      String? focusPhoneme;
 
       if (sClean == null || sClean.isEmpty) {
-        // Word was not heard / skipped
-        missedWords.add(origWord);
+        // Word was skipped / not heard at all
+        skippedCount++;
+        verdict = WordVerdict.skipped;
         wordScore = 0.0;
+        focusPhoneme = _pickFocusPhoneme(targetPhonemes, targetPhonemes);
         for (int p = 0; p < targetPhonemes.length; p++) {
           final ph = targetPhonemes[p];
-          problemPhonemes.add(ph);
           phonemeResults.add(
             PhonemeScore(
               phoneme: ph,
               score: 0.0,
-              status: isFinal ? PhonemeStatus.mispronounced : PhonemeStatus.pending,
+              status: PhonemeStatus.mispronounced,
               startTime: (i * 0.45) + (p * 0.08),
               endTime: (i * 0.45) + ((p + 1) * 0.08),
             ),
           );
-          if (isFinal) allPhonemeScores.add(0.0);
+          allPhonemeScores.add(0.0);
         }
+        critique = _buildSkippedCritique(origWord, focusPhoneme, guide);
       } else if (sClean == tClean || _isPhoneticEquivalent(tClean, sClean)) {
-        // Word recognized cleanly!
-        matchedCount++;
-        final base = (94.0 + confBoost).clamp(80.0, 99.0);
-        wordScore = base;
+        // Word pronounced cleanly
+        clearCount++;
+        verdict = WordVerdict.clear;
+        wordScore = (94.0 + confBoost).clamp(85.0, 99.0);
         for (int p = 0; p < targetPhonemes.length; p++) {
-          final ph = targetPhonemes[p];
-          final pScore = base.clamp(75.0, 100.0);
           phonemeResults.add(
             PhonemeScore(
-              phoneme: ph,
-              score: pScore,
-              status: pScore >= 85 ? PhonemeStatus.correct : PhonemeStatus.acceptable,
+              phoneme: targetPhonemes[p],
+              score: wordScore,
+              status: PhonemeStatus.correct,
               startTime: (i * 0.45) + (p * 0.08),
               endTime: (i * 0.45) + ((p + 1) * 0.08),
             ),
           );
-          allPhonemeScores.add(pScore);
+          allPhonemeScores.add(wordScore);
         }
       } else {
-        // Partial match / substitution: compute phoneme-level similarity
+        // Word heard differently — build exact sound-level critique!
+        needsWorkCount++;
+        verdict = WordVerdict.needsWork;
         final sim = _similarity(tClean, sClean);
-        if (sim >= 0.45) {
-          matchedCount++;
-          closeWords.add('"$origWord" (heard "$sClean")');
-        } else {
-          missedWords.add('$origWord (heard "$sClean")');
-        }
         final spokenPhonemes = phonemesForWord(sClean);
+        final mismatched = <String>[];
         double wSum = 0.0;
+
         for (int p = 0; p < targetPhonemes.length; p++) {
           final ph = targetPhonemes[p];
           final inSpoken = spokenPhonemes.contains(ph);
-          final rawScore = inSpoken
-              ? (78.0 + sim * 18.0 + confBoost * 0.5)
-              : (28.0 + sim * 45.0 + confBoost * 0.3);
-          final pScore = rawScore.clamp(15.0, 96.0);
+          final pScore = (inSpoken
+                  ? (78.0 + sim * 18.0 + confBoost * 0.5)
+                  : (25.0 + sim * 40.0 + confBoost * 0.3))
+              .clamp(15.0, 95.0);
           final status = pScore >= 85
               ? PhonemeStatus.correct
               : (pScore >= 65 ? PhonemeStatus.acceptable : PhonemeStatus.mispronounced);
           if (status != PhonemeStatus.correct) {
-            problemPhonemes.add(ph);
+            mismatched.add(ph);
           }
           wSum += pScore;
           phonemeResults.add(
@@ -305,7 +371,15 @@ class PhoneticScorer {
           );
           allPhonemeScores.add(pScore);
         }
+
         wordScore = phonemeResults.isEmpty ? (sim * 100.0) : (wSum / phonemeResults.length);
+        focusPhoneme = _pickFocusPhoneme(mismatched, targetPhonemes);
+        critique = _buildSubstitutionCritique(
+          expectedWord: origWord,
+          heardWord: sClean,
+          focusPhoneme: focusPhoneme,
+          syllableGuide: guide,
+        );
       }
 
       evaluatedWords.add(
@@ -313,51 +387,86 @@ class PhoneticScorer {
           word: origWord,
           score: wordScore,
           phonemes: phonemeResults,
+          verdict: verdict,
+          heardWord: verdict == WordVerdict.needsWork ? sClean : null,
+          critique: critique,
+          focusPhoneme: focusPhoneme,
+          syllableGuide: guide,
         ),
       );
     }
 
+    final total = targetDisplay.length;
     final accuracy = allPhonemeScores.isEmpty
         ? 0.0
         : (allPhonemeScores.reduce((a, b) => a + b) / allPhonemeScores.length).clamp(0.0, 100.0);
+    final completeness = ((clearCount + needsWorkCount) / math.max(1, total) * 100.0).clamp(0.0, 100.0);
 
-    final completeness = ((matchedCount / math.max(1, targetDisplay.length)) * 100.0).clamp(0.0, 100.0);
-
-    // Real fluency estimate based on speaking rate (ideal ~1.6 to 3.4 words/sec)
-    double fluency = accuracy * 0.92;
-    if (duration != null && spokenClean.isNotEmpty) {
-      final secs = math.max(0.5, duration.inMilliseconds / 1000.0);
+    // Clear human-readable pace critique
+    String paceNote = 'Natural pace';
+    double paceFactor = 1.0;
+    if (duration != null && spokenClean.length >= 2) {
+      final secs = math.max(0.6, duration.inMilliseconds / 1000.0);
       final wps = spokenClean.length / secs;
-      double paceFactor;
-      if (wps >= 1.5 && wps <= 3.5) {
-        paceFactor = 1.0;
-      } else if (wps < 1.5) {
-        paceFactor = (0.72 + (wps / 1.5) * 0.28).clamp(0.55, 1.0);
+      if (wps > 3.8) {
+        paceNote = 'Too fast (${wps.toStringAsFixed(1)} words/s) — slow down slightly so endings stay crisp.';
+        paceFactor = 0.85;
+      } else if (wps < 1.3) {
+        paceNote = 'Slow pace (${wps.toStringAsFixed(1)} words/s) — try connecting words more smoothly.';
+        paceFactor = 0.88;
       } else {
-        paceFactor = (1.0 - ((wps - 3.5) * 0.12)).clamp(0.65, 1.0);
+        paceNote = 'Good, natural pace (${wps.toStringAsFixed(1)} words/s).';
       }
-      fluency = ((completeness * 0.5 + accuracy * 0.5) * paceFactor).clamp(0.0, 100.0);
-    } else if (spokenClean.isEmpty) {
-      fluency = 0.0;
     }
 
-    // Prosody blends rhythm smoothness, accuracy, and completeness
-    final prosody = spokenClean.isEmpty
-        ? 0.0
-        : ((fluency * 0.5 + accuracy * 0.35 + completeness * 0.15)).clamp(0.0, 100.0);
+    final fluency = (completeness * 0.5 + accuracy * 0.5) * paceFactor;
+    final prosody = (fluency * 0.5 + accuracy * 0.35 + completeness * 0.15).clamp(0.0, 100.0);
+    final overall = (accuracy * 0.40 + fluency * 0.25 + prosody * 0.25 + completeness * 0.10).clamp(0.0, 100.0);
 
-    final overall = spokenClean.isEmpty
-        ? 0.0
-        : (accuracy * 0.40 + fluency * 0.25 + prosody * 0.25 + completeness * 0.10).clamp(0.0, 100.0);
+    // Honest, plain-English verdict label + summary
+    String gradeLabel;
+    String gradeSummary;
+    final toFixNames = evaluatedWords
+        .where((w) => w.verdict != WordVerdict.clear)
+        .map((w) => '"${w.word}"')
+        .toList();
 
-    final tips = _buildTips(
-      overall: overall,
-      missedWords: missedWords,
-      closeWords: closeWords,
-      problemPhonemes: problemPhonemes,
-      duration: duration,
-      spokenCount: spokenClean.length,
-    );
+    if (clearCount == total && extraWords.isEmpty) {
+      gradeLabel = 'Excellent';
+      gradeSummary = 'Every single word ($clearCount of $total) came through clearly.';
+    } else if (clearCount == total) {
+      gradeLabel = 'Great';
+      gradeSummary = 'All $total target words were clear — just cut out extra words.';
+    } else if (needsWorkCount + skippedCount <= 1 && clearCount >= 1) {
+      gradeLabel = 'Almost There';
+      gradeSummary = '$clearCount of $total words clear — polish ${toFixNames.first}.';
+    } else if (clearCount >= total * 0.6) {
+      gradeLabel = 'Good Effort';
+      final preview = toFixNames.take(3).join(', ');
+      gradeSummary = '$clearCount of $total words clear — focus on $preview.';
+    } else if (clearCount >= 1) {
+      gradeLabel = 'Needs Practice';
+      final preview = toFixNames.take(3).join(', ');
+      gradeSummary = '$clearCount of $total words clear — slow down and retry $preview.';
+    } else {
+      gradeLabel = 'Try Again';
+      gradeSummary = 'None of the words matched clearly. Listen first, then speak a bit closer.';
+    }
+
+    final tips = <String>[];
+    if (toFixNames.isEmpty && extraWords.isEmpty) {
+      tips.add('Try the next sentence or switch to another accent in the top menu.');
+    } else {
+      if (skippedCount > 0) {
+        tips.add('Say the skipped words out loud without trailing off at the end of the sentence.');
+      }
+      if (needsWorkCount > 0) {
+        tips.add('Tap "Hear word" on each card below, then repeat that word slowly before retrying the full sentence.');
+      }
+      if (extraWords.isNotEmpty) {
+        tips.add('Extra words heard: ${extraWords.take(3).map((e) => '"$e"').join(', ')}.');
+      }
+    }
 
     return PronunciationFeedback(
       overallScore: overall,
@@ -368,56 +477,78 @@ class PhoneticScorer {
       words: evaluatedWords,
       tips: tips,
       isFinal: isFinal,
+      gradeLabel: gradeLabel,
+      gradeSummary: gradeSummary,
+      paceNote: paceNote,
+      clearWordCount: clearCount,
+      totalWordCount: total,
+      extraWords: extraWords,
     );
   }
 
-  static List<String> _buildTips({
-    required double overall,
-    required List<String> missedWords,
-    required List<String> closeWords,
-    required Set<String> problemPhonemes,
-    required Duration? duration,
-    required int spokenCount,
+  static String? _pickFocusPhoneme(List<String> mismatched, List<String> allTarget) {
+    final pool = mismatched.isNotEmpty ? mismatched : allTarget;
+    for (final p in _priorityPhonemes) {
+      if (pool.contains(p)) return p;
+    }
+    return pool.isNotEmpty ? pool.first : null;
+  }
+
+  static String _buildSkippedCritique(String word, String? focusPhoneme, String? guide) {
+    final guidePart = guide != null ? ' Say it as "$guide".' : '';
+    final soundTip = focusPhoneme != null ? _phonemeTips[focusPhoneme] : null;
+    if (soundTip != null) {
+      return 'We didn\'t hear "$word".$guidePart For /$focusPhoneme/: $soundTip';
+    }
+    return 'We didn\'t hear "$word".$guidePart Pause slightly and say it clearly without dropping it.';
+  }
+
+  static String _buildSubstitutionCritique({
+    required String expectedWord,
+    required String heardWord,
+    required String? focusPhoneme,
+    required String? syllableGuide,
   }) {
-    final tips = <String>[];
+    final exp = expectedWord.toLowerCase();
+    final hrd = heardWord.toLowerCase();
+    final guidePart = syllableGuide != null ? ' Say it as "$syllableGuide".' : '';
 
-    if (overall >= 92 && missedWords.isEmpty && closeWords.isEmpty) {
-      tips.add('Excellent clarity and pacing! Every word matched cleanly.');
-      tips.add('Try practicing again with a different accent in the top menu to challenge your ear.');
-      return tips;
+    // Targeted coaching for common English minimal-pair / pronunciation mistakes
+    if ((exp == 'through' || exp == 'three' || exp == 'think' || exp == 'thought') &&
+        (hrd.startsWith('t') || hrd.startsWith('f') || hrd.startsWith('s')) &&
+        !hrd.startsWith('th')) {
+      return 'Sounded like "$heardWord" instead of "$expectedWord".$guidePart Don\'t block the air with /${hrd[0]}/ — put your tongue tip gently between your front teeth and let air flow softly for "th" (/θ/).';
+    }
+    if ((exp == 'the' || exp == 'this' || exp == 'that' || exp == 'weather' || exp == 'mother' || exp == 'father' || exp == 'brother') &&
+        (hrd.contains('d') || hrd.contains('z') || hrd.startsWith('w'))) {
+      return 'Sounded like "$heardWord" instead of "$expectedWord".$guidePart Rest your tongue lightly between your teeth and hum your vocal cords for the voiced "th" (/ð/).';
+    }
+    if (exp == 'cat' && (hrd == 'cut' || hrd == 'cot' || hrd == 'ket')) {
+      return 'Sounded like "$heardWord".$guidePart Open your jaw wider for the flat /æ/ vowel in "cat".';
+    }
+    if (exp == 'sat' && (hrd == 'set' || hrd == 'sad' || hrd == 'sit')) {
+      return 'Sounded like "$heardWord".$guidePart Watch the vowel /æ/ and finish with a crisp, unvoiced /t/ (not /d/).';
+    }
+    if ((exp == 'bed' || exp == 'red') && (hrd == 'bad' || hrd == 'rad' || hrd == 'bet')) {
+      return 'Sounded like "$heardWord".$guidePart Keep your jaw slightly narrower for short /ɛ/, and voice the final /d/.';
+    }
+    if ((exp == 'she' || exp == 'shells' || exp == 'seashore') &&
+        (hrd == 'see' || hrd == 'sells' || hrd.startsWith('s'))) {
+      return 'Sounded like "$heardWord".$guidePart Round your lips slightly forward so "sh" (/ʃ/) doesn\'t turn into a flat "s".';
+    }
+    if ((exp == 'sea' || exp == 'sells') && (hrd.startsWith('sh') || hrd == 'she' || hrd == 'shells')) {
+      return 'Sounded like "$heardWord".$guidePart Keep your lips unrounded and tongue tip just behind your upper teeth for crisp /s/.';
+    }
+    if (exp == 'pronunciation') {
+      return 'Sounded like "$heardWord".$guidePart Notice it\'s "nun" (NOT "noun") — break it into: $syllableGuide.';
     }
 
-    if (closeWords.isNotEmpty) {
-      final sample = closeWords.take(2).join(', ');
-      tips.add('Close match on $sample. Slow down slightly on the highlighted sound chips.');
+    // Generic sound-specific critique for any other word or custom sentence
+    final soundTip = focusPhoneme != null ? _phonemeTips[focusPhoneme] : null;
+    if (soundTip != null) {
+      return 'Heard "$heardWord" instead of "$expectedWord".$guidePart Focus on /$focusPhoneme/: $soundTip';
     }
-
-    if (missedWords.isNotEmpty) {
-      final sample = missedWords.take(2).join(', ');
-      tips.add('Missed or unclear: $sample. Tap "Hear Native Pronunciation" and try speaking clearly.');
-    }
-
-    for (final ph in problemPhonemes) {
-      final guide = _phonemeTips[ph];
-      if (guide != null && tips.length < 3) {
-        tips.add('Sound /$ph/: $guide');
-      }
-    }
-
-    if (duration != null && spokenCount >= 3) {
-      final wps = spokenCount / math.max(0.5, duration.inMilliseconds / 1000.0);
-      if (wps > 3.6 && tips.length < 4) {
-        tips.add('Pacing tip: You spoke fairly fast (${wps.toStringAsFixed(1)} words/s). Slightly slower phrasing boosts clarity.');
-      } else if (wps < 1.3 && tips.length < 4) {
-        tips.add('Flow tip: Try linking the words together more smoothly in a single breath.');
-      }
-    }
-
-    if (tips.isEmpty) {
-      tips.add('Tap any sound chip above to inspect exact tongue & lip placement.');
-    }
-
-    return tips;
+    return 'Heard "$heardWord" instead of "$expectedWord".$guidePart Slow down and enunciate each syllable clearly.';
   }
 
   static List<String> _tokenize(String text) {
@@ -456,16 +587,15 @@ class PhoneticScorer {
     return pairs[a]?.contains(b) ?? false;
   }
 
-  /// Needleman-Wunsch-style word alignment returning spoken word matched to each target index.
-  static List<String?> _alignWords(List<String> target, List<String> spoken) {
+  static _AlignmentResult _alignWords(List<String> target, List<String> spoken) {
     final m = target.length;
     final n = spoken.length;
     final aligned = List<String?>.filled(m, null);
-    if (n == 0) return aligned;
+    final usedSpoken = <int>{};
+    if (n == 0) return _AlignmentResult(aligned, usedSpoken);
 
     final dp = List.generate(m + 1, (_) => List<double>.filled(n + 1, 0.0));
     final back = List.generate(m + 1, (_) => List<int>.filled(n + 1, 0));
-    // back: 1 = diag (match/sub), 2 = up (skip target), 3 = left (extra spoken)
     const gap = -0.35;
 
     for (int i = 1; i <= m; i++) {
@@ -482,7 +612,9 @@ class PhoneticScorer {
         final t = target[i - 1];
         final s = spoken[j - 1];
         final sim = (t == s || _isPhoneticEquivalent(t, s)) ? 1.0 : _similarity(t, s);
-        final matchScore = sim >= 0.45 ? (sim * 1.4 - 0.1) : -0.45;
+        // Pair words when they share meaningful similarity (e.g. "through"/"tree");
+        // otherwise prefer skip + extra (-0.70) so filler words like "uh" don't mask a skipped word.
+        final matchScore = sim >= 0.25 ? (sim * 1.4 - 0.1) : -0.85;
 
         final diag = dp[i - 1][j - 1] + matchScore;
         final up = dp[i - 1][j] + gap;
@@ -507,6 +639,7 @@ class PhoneticScorer {
       final dir = back[i][j];
       if (dir == 1 && i > 0 && j > 0) {
         aligned[i - 1] = spoken[j - 1];
+        usedSpoken.add(j - 1);
         i--;
         j--;
       } else if (dir == 2 && i > 0) {
@@ -516,7 +649,7 @@ class PhoneticScorer {
       }
     }
 
-    return aligned;
+    return _AlignmentResult(aligned, usedSpoken);
   }
 
   static double _similarity(String a, String b) {
@@ -547,4 +680,11 @@ class PhoneticScorer {
     }
     return prev[n];
   }
+}
+
+class _AlignmentResult {
+  final List<String?> matchedWords;
+  final Set<int> usedSpokenIndices;
+
+  _AlignmentResult(this.matchedWords, this.usedSpokenIndices);
 }

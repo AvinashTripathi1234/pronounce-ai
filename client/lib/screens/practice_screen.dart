@@ -8,7 +8,6 @@ import '../models/exercise.dart';
 import '../widgets/phoneme_highlighter.dart';
 import '../widgets/audio_visualizer.dart';
 import '../widgets/score_card.dart';
-import '../widgets/prosody_ribbon.dart';
 
 class PracticeScreen extends StatefulWidget {
   const PracticeScreen({Key? key}) : super(key: key);
@@ -313,7 +312,9 @@ class _PracticeScreenState extends State<PracticeScreen> {
                         const SizedBox(width: 5),
                         Text(
                           speech.completedAttempts > 0
-                              ? '${speech.completedAttempts} Done • Best ${speech.bestScore.round()}%'
+                              ? (feedback.isFinal && feedback.totalWordCount > 0
+                                  ? '${speech.completedAttempts} Done • ${feedback.clearWordCount}/${feedback.totalWordCount} Clear'
+                                  : '${speech.completedAttempts} Done')
                               : 'On-Device Mode',
                           style: const TextStyle(
                             color: Color(0xFF34D399),
@@ -583,15 +584,13 @@ class _PracticeScreenState extends State<PracticeScreen> {
                 style: const TextStyle(color: Colors.white38, fontSize: 12),
               ),
 
-              // Results Section (Prosody Ribbon, Multi-Arc Score Gauge, Coach Tips)
+              // Results Section — shown ONLY after the user finishes speaking
               if (feedback.isFinal && feedback.words.isNotEmpty) ...[
                 const SizedBox(height: 20),
-                ProsodyRibbonWidget(
-                  prosodyScore: feedback.prosody,
-                  sentence: _currentExercise.sentence,
+                ScoreCardWidget(
+                  feedback: feedback,
+                  selectedAccent: _selectedAccent,
                 ),
-                const SizedBox(height: 16),
-                ScoreCardWidget(feedback: feedback),
                 const SizedBox(height: 14),
                 Row(
                   children: [
