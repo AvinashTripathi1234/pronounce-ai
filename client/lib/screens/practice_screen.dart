@@ -183,6 +183,9 @@ class _PracticeScreenState extends State<PracticeScreen> {
     final isListening = speech.isListening;
     final isInitializing = speech.status == SpeechSessionStatus.initializing;
     final feedback = speech.currentFeedback;
+    final showEvaluation =
+        speech.status == SpeechSessionStatus.evaluated && feedback.isFinal && !isListening;
+    final showPhonemeChips = showEvaluation && !feedback.isGibberish;
 
     return Scaffold(
       backgroundColor: const Color(0xFF090D16),
@@ -311,10 +314,8 @@ class _PracticeScreenState extends State<PracticeScreen> {
                         ),
                         const SizedBox(width: 5),
                         Text(
-                          speech.completedAttempts > 0
-                              ? (feedback.isFinal && feedback.totalWordCount > 0
-                                  ? '${speech.completedAttempts} Done • ${feedback.clearWordCount}/${feedback.totalWordCount} Clear'
-                                  : '${speech.completedAttempts} Done')
+                          showEvaluation && !feedback.isGibberish && feedback.totalWordCount > 0
+                              ? '${speech.completedAttempts} Done • ${feedback.clearWordCount}/${feedback.totalWordCount} Clear'
                               : 'On-Device Mode',
                           style: const TextStyle(
                             color: Color(0xFF34D399),
@@ -385,31 +386,33 @@ class _PracticeScreenState extends State<PracticeScreen> {
                       ],
                     ),
                     const SizedBox(height: 20),
-                    // Phoneme Highlighter Widget (Tappable sounds)
+                    // Plain target sentence before/during speaking; colored phoneme chips only after a valid attempt
                     PhonemeHighlighterWidget(
-                      words: feedback.words,
+                      words: showPhonemeChips ? feedback.words : const [],
                       fallbackSentence: _currentExercise.sentence,
                     ),
-                    const SizedBox(height: 14),
-                    // IPA Transcription
-                    if (_currentExercise.ipaDisplay.isNotEmpty) ...[
-                      Text(
-                        _currentExercise.ipaDisplay,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontFamily: 'monospace',
-                          color: Colors.white54,
-                          fontSize: 13,
-                          letterSpacing: 1.0,
+                    // Show IPA & articulation hint only AFTER the user has spoken
+                    if (showPhonemeChips) ...[
+                      const SizedBox(height: 14),
+                      if (_currentExercise.ipaDisplay.isNotEmpty) ...[
+                        Text(
+                          _currentExercise.ipaDisplay,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontFamily: 'monospace',
+                            color: Colors.white54,
+                            fontSize: 13,
+                            letterSpacing: 1.0,
+                          ),
                         ),
+                        const SizedBox(height: 8),
+                      ],
+                      Text(
+                        _currentExercise.hint,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.white38, fontSize: 12, height: 1.3),
                       ),
-                      const SizedBox(height: 10),
                     ],
-                    Text(
-                      _currentExercise.hint,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.white38, fontSize: 12, height: 1.3),
-                    ),
                     const SizedBox(height: 16),
                     // Native Speaker Audio Replay Button
                     GestureDetector(
@@ -455,8 +458,8 @@ class _PracticeScreenState extends State<PracticeScreen> {
                 ),
               ),
 
-              // Live "You said" transcript bubble
-              if (speech.liveTranscript.isNotEmpty) ...[
+              // Show "You said" only AFTER speaking finishes (never during pre-speech or live grading)
+              if (showEvaluation && !feedback.isGibberish && speech.liveTranscript.isNotEmpty) ...[
                 const SizedBox(height: 14),
                 Container(
                   width: double.infinity,
@@ -464,11 +467,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
                   decoration: BoxDecoration(
                     color: const Color(0xFF1E293B),
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: isListening
-                          ? const Color(0xFF38BDF8).withOpacity(0.45)
-                          : Colors.white12,
-                    ),
+                    border: Border.all(color: Colors.white12),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -584,8 +583,8 @@ class _PracticeScreenState extends State<PracticeScreen> {
                 style: const TextStyle(color: Colors.white38, fontSize: 12),
               ),
 
-              // Results Section — shown ONLY after the user finishes speaking
-              if (feedback.isFinal && feedback.words.isNotEmpty) ...[
+              // Results Section — shown ONLY after the user has finished speaking
+              if (showEvaluation) ...[
                 const SizedBox(height: 20),
                 ScoreCardWidget(
                   feedback: feedback,

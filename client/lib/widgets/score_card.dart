@@ -39,6 +39,60 @@ class ScoreCardWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tts = Provider.of<TtsService>(context, listen: false);
+
+    // Special clean state for gibberish / unrelated / mumbled speech
+    if (feedback.isGibberish) {
+      return Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1E293B),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFFEF4444).withOpacity(0.55), width: 1.5),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEF4444).withOpacity(0.16),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.warning_amber_rounded, color: Color(0xFFF87171), size: 24),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Text(
+                    'Speak clearly and what is written',
+                    style: TextStyle(
+                      color: Color(0xFFFCA5A5),
+                      fontSize: 17,
+                      fontWeight: FontWeight.bold,
+                      height: 1.25,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (feedback.spokenTranscript.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                'We heard: "${feedback.spokenTranscript}"',
+                style: const TextStyle(color: Colors.white60, fontSize: 13),
+              ),
+            ],
+            const SizedBox(height: 10),
+            Text(
+              feedback.gradeSummary,
+              style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+            ),
+          ],
+        ),
+      );
+    }
+
     final accent = _verdictAccentColor();
     final toFix = feedback.wordsToFix;
     final clear = feedback.clearWords;

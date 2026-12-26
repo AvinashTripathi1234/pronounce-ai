@@ -102,6 +102,8 @@ class PronunciationFeedback {
   final int clearWordCount;
   final int totalWordCount;
   final List<String> extraWords;
+  final bool isGibberish;
+  final String spokenTranscript;
 
   PronunciationFeedback({
     required this.overallScore,
@@ -118,6 +120,8 @@ class PronunciationFeedback {
     this.clearWordCount = 0,
     this.totalWordCount = 0,
     this.extraWords = const [],
+    this.isGibberish = false,
+    this.spokenTranscript = '',
   });
 
   List<WordScore> get wordsToFix =>

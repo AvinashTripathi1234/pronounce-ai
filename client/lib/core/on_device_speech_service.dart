@@ -228,7 +228,7 @@ class OnDeviceSpeechService extends ChangeNotifier {
       if (text.isNotEmpty) {
         _finalizeEvaluation();
       } else if (!_sessionFinalized) {
-        _setError("Didn't catch any words. Tap the mic and speak clearly.");
+        _setError('Speak clearly and what is written.');
       }
     } else {
       notifyListeners();
@@ -252,7 +252,9 @@ class OnDeviceSpeechService extends ChangeNotifier {
     );
 
     _completedAttempts++;
-    if (_currentFeedback.overallScore > _bestScore) {
+    if (_currentFeedback.isGibberish) {
+      // Do not inflate best score with gibberish attempts
+    } else if (_currentFeedback.overallScore > _bestScore) {
       _bestScore = _currentFeedback.overallScore;
     }
     _soundLevel = 0.0;
@@ -323,7 +325,7 @@ class OnDeviceSpeechService extends ChangeNotifier {
         'Speech language pack not available on this phone. Open Settings → General Management → Voice input (or Google Speech Services) and enable English.',
       );
     } else if (code.contains('no_match') || code.contains('speech_timeout')) {
-      _setError("Didn't catch that — tap the mic and speak a little closer.");
+      _setError('Speak clearly and what is written.');
     } else if (code.contains('permission')) {
       _setError('Microphone permission denied. Enable it in Android Settings.');
     } else if (code.contains('network')) {

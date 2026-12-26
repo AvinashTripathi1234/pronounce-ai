@@ -286,6 +286,8 @@ class PhoneticScorer {
     int clearCount = 0;
     int needsWorkCount = 0;
     int skippedCount = 0;
+    int strongCloseCount = 0;
+    double similaritySum = 0.0;
 
     for (int i = 0; i < targetDisplay.length; i++) {
       final origWord = targetDisplay[i].replaceAll(RegExp(r'[^a-zA-Z0-9\x27]'), '');
@@ -323,6 +325,7 @@ class PhoneticScorer {
       } else if (sClean == tClean || _isPhoneticEquivalent(tClean, sClean)) {
         // Word pronounced cleanly
         clearCount++;
+        similaritySum += 1.0;
         verdict = WordVerdict.clear;
         wordScore = (94.0 + confBoost).clamp(85.0, 99.0);
         for (int p = 0; p < targetPhonemes.length; p++) {
@@ -342,6 +345,8 @@ class PhoneticScorer {
         needsWorkCount++;
         verdict = WordVerdict.needsWork;
         final sim = _similarity(tClean, sClean);
+        similaritySum += sim;
+        if (sim >= 0.45) strongCloseCount++;
         final spokenPhonemes = phonemesForWord(sClean);
         final mismatched = <String>[];
         double wSum = 0.0;
@@ -397,6 +402,42 @@ class PhoneticScorer {
     }
 
     final total = targetDisplay.length;
+    final avgSimilarity = similaritySum / math.max(1, total);
+    final matchRatio = (clearCount + strongCloseCount) / math.max(1, total);
+
+    // Detect gibberish / unrelated speech / mumbling instead of fake word critiques.
+    final isGibberish = spokenClean.isEmpty ||
+        (clearCount == 0 && strongCloseCount == 0) ||
+        (total >= 3 && matchRatio < 0.34) ||
+        (total >= 3 && avgSimilarity < 0.32) ||
+        (extraWords.length > total && clearCount < total * 0.5) ||
+        (total >= 3 && spokenClean.length < 2 && clearCount == 0);
+
+    if (isGibberish) {
+      return PronunciationFeedback(
+        overallScore: 0.0,
+        accuracy: 0.0,
+        fluency: 0.0,
+        prosody: 0.0,
+        completeness: 0.0,
+        words: evaluatedWords,
+        tips: const [
+          'Read the exact sentence shown above at a steady pace.',
+          'Tap "Hear Native Pronunciation" if you want to listen first.',
+        ],
+        isFinal: isFinal,
+        gradeLabel: 'Speak clearly and what is written',
+        gradeSummary:
+            'What we heard didn\'t match the sentence on screen. Try again and read it word for word.',
+        paceNote: '',
+        clearWordCount: 0,
+        totalWordCount: total,
+        extraWords: extraWords,
+        isGibberish: true,
+        spokenTranscript: spokenTranscript.trim(),
+      );
+    }
+
     final accuracy = allPhonemeScores.isEmpty
         ? 0.0
         : (allPhonemeScores.reduce((a, b) => a + b) / allPhonemeScores.length).clamp(0.0, 100.0);
@@ -483,6 +524,8 @@ class PhoneticScorer {
       clearWordCount: clearCount,
       totalWordCount: total,
       extraWords: extraWords,
+      isGibberish: false,
+      spokenTranscript: spokenTranscript.trim(),
     );
   }
 
